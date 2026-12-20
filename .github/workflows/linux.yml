@@ -21,7 +21,10 @@ jobs:
       run: git submodule update --init --recursive
 
     - name: Switch to classic sudo (workaround for the sudo -E in setup-alpine)
-      run: if [ -x /usr/bin/sudo.ws ]; then sudo update-alternatives --set sudo /usr/bin/sudo.ws fi
+      run: |
+        if [ -x /usr/bin/sudo.ws ]; then
+          sudo update-alternatives --set sudo /usr/bin/sudo.ws
+        fi
 
     - name: Setup latest Alpine Linux
       id: alpine-target
@@ -80,7 +83,10 @@ jobs:
       run: git submodule update --init --recursive
 
     - name: Switch to classic sudo (workaround for the sudo -E in setup-alpine)
-      run: if [ -x /usr/bin/sudo.ws ]; then sudo update-alternatives --set sudo /usr/bin/sudo.ws fi
+      run: |
+        if [ -x /usr/bin/sudo.ws ]; then
+          sudo update-alternatives --set sudo /usr/bin/sudo.ws
+        fi
 
     - name: Setup latest Alpine Linux
       uses: jirutka/setup-alpine@v1
@@ -147,7 +153,10 @@ jobs:
       run: git submodule update --init --recursive
 
     - name: Switch to classic sudo (workaround for the sudo -E in setup-alpine)
-      run: if [ -x /usr/bin/sudo.ws ]; then sudo update-alternatives --set sudo /usr/bin/sudo.ws fi
+      run: |
+        if [ -x /usr/bin/sudo.ws ]; then
+          sudo update-alternatives --set sudo /usr/bin/sudo.ws
+        fi
 
     - name: Setup latest Alpine Linux
       uses: jirutka/setup-alpine@v1
