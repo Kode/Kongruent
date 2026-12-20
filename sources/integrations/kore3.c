@@ -1605,7 +1605,7 @@ void kore3_export(char *directory, api_kind api) {
 				fprintf(output, "extern WGPUBindGroupLayout %s_set_layout;\n\n", get_name(set->name));
 			}
 
-			fprintf(output, "void kong_fill_%s_set(kore_gpu_device *device, %s_set *set) {\n", get_name(set->name), get_name(set->name));
+			fprintf(output, "void kong_fill_%s_set(kore_gpu_device *device, %s_set *set, bool skip_bindless) {\n", get_name(set->name), get_name(set->name));
 
 			if (api == API_DIRECT3D12) {
 				size_t other_index   = 0;
@@ -1632,9 +1632,12 @@ void kore3_export(char *directory, api_kind api) {
 						if (get_type(base_type_id)->tex_kind == TEXTURE_KIND_2D) {
 							type *t = get_type(g->type);
 							if (t->array_size == UINT32_MAX) {
-								fprintf(output, "\tassert(set->%s != NULL);\n", get_name(g->name));
-								fprintf(output, "\tkore_d3d12_descriptor_set_set_bindless_texture_views_srv(device, &set->set, set->%s, %zu, set->%s_count);",
+								fprintf(output, "\tif (!skip_bindless) {\n");
+								fprintf(output, "\t\tassert(set->%s != NULL);\n", get_name(g->name));
+								fprintf(output,
+								        "\t\tkore_d3d12_descriptor_set_set_bindless_texture_views_srv(device, &set->set, set->%s, %zu, set->%s_count);\n",
 								        get_name(g->name), other_index, get_name(g->name));
+								fprintf(output, "\t}\n");
 							}
 							else {
 								if (writable) {
@@ -2089,7 +2092,7 @@ void kore3_export(char *directory, api_kind api) {
 						if (get_type(base_type_id)->tex_kind == TEXTURE_KIND_2D) {
 							type *t = get_type(g->type);
 							if (t->array_size == UINT32_MAX) {
-								fprintf(output, "\t\tset->%s = (kore_gpu_texture_view *)malloc(sizeof(kore_gpu_texture_view) * parameters->%s_count);\n",
+								fprintf(output, "\tset->%s = (kore_gpu_texture_view *)malloc(sizeof(kore_gpu_texture_view) * parameters->%s_count);\n",
 								        get_name(g->name), get_name(g->name));
 								fprintf(output, "\tassert(set->%s != NULL);\n", get_name(g->name));
 								fprintf(output, "\tfor (size_t index = 0; index < parameters->%s_count; ++index) {\n", get_name(g->name));
@@ -2113,7 +2116,7 @@ void kore3_export(char *directory, api_kind api) {
 
 				fprintf(output, "\n");
 
-				fprintf(output, "\tkong_fill_%s_set(device, set);\n", get_name(set->name));
+				fprintf(output, "\tkong_fill_%s_set(device, set, false);\n", get_name(set->name));
 
 				fprintf(output, "}\n\n");
 			}
@@ -2471,7 +2474,7 @@ void kore3_export(char *directory, api_kind api) {
 			if (api == API_DIRECT3D12) {
 				fprintf(output, "\tkore_d3d12_descriptor_set_destroy(&set->set);\n");
 			}
-			fprintf(output, "}\n");
+			fprintf(output, "}\n\n");
 
 			fprintf(output, "void kong_update_%s_set(%s_set *set, %s_set_update *updates, uint32_t updates_count) {\n", get_name(set->name),
 			        get_name(set->name), get_name(set->name));
@@ -2502,35 +2505,36 @@ void kore3_export(char *directory, api_kind api) {
 						fprintf(output, "\t\t\tset->%s = updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
 					}
 					else if (base_type_id == bvh_type_id) {
-						fprintf(output, "\t\t\tset->%s =  updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
+						fprintf(output, "\t\t\tset->%s = updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
 					}
 					else if (get_type(base_type_id)->tex_kind != TEXTURE_KIND_NONE) {
 						if (get_type(base_type_id)->tex_kind == TEXTURE_KIND_2D) {
 							type *t = get_type(g->type);
 							if (t->array_size == UINT32_MAX) {
+								fprintf(output, "\t\t\tassert(set->%s != NULL);\n\n", get_name(g->name));
+								fprintf(output, "\t\t\tfor (size_t index = 0; index <  updates[update_index].%s.%s_count; ++index) {\n", get_name(g->name),
+								        get_name(g->name));
 								fprintf(output,
-								        "\t\t\tset->%s = (kore_gpu_texture_view *)malloc(sizeof(kore_gpu_texture_view) *  "
-								        "updates[update_index].%s.%s_count);\n",
-								        get_name(g->name), get_name(g->name), get_name(g->name));
-								fprintf(output, "\t\tassert(set->%s != NULL);\n", get_name(g->name));
-								fprintf(output, "\t\tfor (size_t index = 0; index <  updates[update_index].%s.%s_count; ++index) {\n", get_name(g->name),
-								        get_name(g->name));
-								fprintf(output, "\t\t\tset->%s[index] =  updates[update_index].%s.%s[index];\n", get_name(g->name), get_name(g->name),
-								        get_name(g->name));
-								fprintf(output, "\t\t}\n");
+								        "\t\t\t\tset->%s[updates[update_index].%s.%s_indices[index]] = "
+								        "updates[update_index].%s.%s[index];\n",
+								        get_name(g->name), get_name(g->name), get_name(g->name), get_name(g->name), get_name(g->name));
+								fprintf(output, "\t\t\t}\n\n");
 
-								fprintf(output, "\t\t\tset->%s_count =  updates[update_index].%s.%s_count;\n", get_name(g->name), get_name(g->name),
-								        get_name(g->name));
+								fprintf(output,
+								        "\t\t\tkore_d3d12_descriptor_set_set_bindless_texture_views_srv(set->set.device, &set->set, "
+								        "updates[update_index].%s.%s, updates[update_index].%s.%s_indices, "
+								        "updates[update_index].%s.%s_count);\n\n",
+								        get_name(g->name), get_name(g->name), get_name(g->name), get_name(g->name), get_name(g->name), get_name(g->name));
 							}
 							else {
-								fprintf(output, "\t\t\tset->%s =  updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
+								fprintf(output, "\t\t\tset->%s = updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
 							}
 						}
 						else if (get_type(base_type_id)->tex_kind == TEXTURE_KIND_2D_ARRAY) {
-							fprintf(output, "\t\t\tset->%s =  updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
+							fprintf(output, "\t\t\tset->%s = updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
 						}
 						else if (get_type(base_type_id)->tex_kind == TEXTURE_KIND_CUBE) {
-							fprintf(output, "\t\t\tset->%s =  updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
+							fprintf(output, "\t\t\tset->%s = updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
 						}
 						else {
 							// TODO
@@ -2538,10 +2542,10 @@ void kore3_export(char *directory, api_kind api) {
 						}
 					}
 					else if (is_sampler(g->type)) {
-						fprintf(output, "\t\t\tset->%s =  updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
+						fprintf(output, "\t\t\tset->%s = updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
 					}
 					else {
-						fprintf(output, "\t\t\tset->%s =  updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
+						fprintf(output, "\t\t\tset->%s = updates[update_index].%s;\n", get_name(g->name), get_name(g->name));
 					}
 
 					fprintf(output, "\t\t\tbreak;\n");
@@ -2550,7 +2554,7 @@ void kore3_export(char *directory, api_kind api) {
 				fprintf(output, "\t\t}\n");
 				fprintf(output, "\t}\n");
 
-				fprintf(output, "\n\tkong_fill_%s_set(set->set.device, set);\n", get_name(set->name));
+				fprintf(output, "\n\tkong_fill_%s_set(set->set.device, set, true);\n", get_name(set->name));
 			}
 			else if (api == API_VULKAN) {
 				size_t other_count    = 0;
@@ -2759,9 +2763,9 @@ void kore3_export(char *directory, api_kind api) {
 					else if (is_texture(g->type)) {
 						type *t = get_type(g->type);
 						if (t->array_size == UINT32_MAX) {
-							fprintf(output, "\tfor (size_t index = 0; index < set->%s_count; ++index) {\n", get_name(g->name));
-							fprintf(output, "\t\tkore_%s_descriptor_set_prepare_srv_texture(list, &set->%s[index]);\n", api_short, get_name(g->name));
-							fprintf(output, "\t}\n");
+							fprintf(output, "//\tfor (size_t index = 0; index < set->%s_count; ++index) {\n", get_name(g->name));
+							fprintf(output, "//\t\tkore_%s_descriptor_set_prepare_srv_texture(list, &set->%s[index]);\n", api_short, get_name(g->name));
+							fprintf(output, "//\t}\n");
 						}
 						else {
 							if (writable) {
