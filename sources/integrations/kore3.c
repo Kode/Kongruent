@@ -2080,7 +2080,7 @@ void kore3_export(char *directory, api_kind api) {
 				}
 
 				fprintf(output, "\tkore_d3d12_device_create_descriptor_set(device, %zu, %zu, %zu, %zu, &set->set);\n", other_count, dynamic_count,
-				        bindless_count, sampler_count);
+				        bindless_count > 0ull ? 16384ull : 0ull, sampler_count);
 
 				fprintf(output, "\n");
 
